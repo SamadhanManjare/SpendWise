@@ -1,7 +1,7 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SpendWise</title>
-<meta name="claude:search" content="SpendWise is a personal expense tracker in Indian rupees. Add daily expenses by category, then see weekly, monthly and yearly charts, spending insights, searchable history and monthly budgets with alerts. Data stays on the device, with light and dark themes. Similar to a money manager or budget app.">
+<meta name="claude:search" content="SpendWise is a personal expense tracker in Indian rupees. Add daily expenses by category, then see weekly, monthly and yearly charts, spending insights, searchable history and monthly budgets with alerts. Data stays on the device, with light and dark themes. Similar to a money manager or budget app. Can also track expenses paid for other people and share them on WhatsApp.">
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
@@ -66,18 +66,23 @@ canvas{max-height:260px}
 <h2>Transactions</h2>
 <input id="q" placeholder="Search by title">
 <div class="row"><select id="fc"></select><input type="month" id="fm"></div>
+<select id="fo"><option value="m">My spending</option><option value="o">Paid for others</option><option value="a">All expenses</option></select>
 <select id="so"><option value="dn">Newest first</option><option value="do">Oldest first</option><option value="ah">Highest amount</option><option value="al">Lowest amount</option></select>
 <div id="hl"></div>
 </section>
 <section class="v" id="bud"></section>
+<section class="v" id="ppl"></section>
 </main>
 <button class="fab" id="fab" aria-label="Add expense">+</button>
-<nav><button data-v="home" class="on"><span>⌂</span>Home</button><button data-v="stats"><span>◔</span>Analytics</button><button data-v="hist"><span>☰</span>History</button><button data-v="bud"><span>◎</span>Budget</button></nav>
+<nav><button data-v="home" class="on"><span>⌂</span>Home</button><button data-v="stats"><span>◔</span>Analytics</button><button data-v="hist"><span>☰</span>History</button><button data-v="bud"><span>◎</span>Budget</button><button data-v="ppl"><span>☺</span>People</button></nav>
 <dialog id="dl">
 <h2 id="dt" style="margin-top:0">Add expense</h2>
 <label>Amount (₹)<input id="fa" type="number" inputmode="decimal" min="0" step="0.01"></label>
 <label>Title<input id="ft" placeholder="e.g. Lunch at office"></label>
+<label>Spent on<select id="fw"></select></label>
+<label>Or add a new person<input id="fwn" placeholder="Name, e.g. Rahul"></label>
 <label>Category</label><div class="chips" id="fcat"></div>
+<label>Or type your own category<input id="fcn" placeholder="e.g. Gym, Pet food, Gifts"></label>
 <div class="row"><label style="flex:1">Date and time<input id="fd" type="datetime-local"></label><label style="flex:1">Paid with<select id="fp"><option>UPI</option><option>Cash</option><option>Debit card</option><option>Credit card</option><option>Net banking</option></select></label></div>
 <label>Notes (optional)<textarea id="fn" rows="2"></textarea></label>
 <p class="mut" id="er"></p>
@@ -86,7 +91,7 @@ canvas{max-height:260px}
 <div id="tt" role="status"></div>
 <script>
 const CATS=[["Food & Dining","🍽️","#E4572E"],["Groceries","🛒","#4CAF50"],["Transportation","🚌","#2E86AB"],["Fuel","⛽","#7D5BA6"],["Shopping","🛍️","#D81B60"],["Entertainment","🎬","#F2A93B"],["Bills & Utilities","💡","#0F766E"],["Rent","🏠","#8D6E63"],["Healthcare","💊","#E53935"],["Education","📚","#3949AB"],["Travel","✈️","#00897B"],["Personal Care","💇","#AB47BC"],["Subscriptions","📺","#5C6BC0"],["Family","👪","#FB8C00"],["Other","📦","#78909C"]].map(([n,i,c])=>({n,i,c}));
-let S={ex:[],cats:CATS,bt:0,bc:{}};
+let S={ex:[],cats:CATS,bt:0,bc:{},people:[]};
 try{const s=localStorage.getItem('spendwise');if(s)S={...S,...JSON.parse(s)}}catch(e){}
 try{const t=localStorage.getItem('sw-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}
 const $=id=>document.getElementById(id);
@@ -94,8 +99,9 @@ const save=()=>{try{localStorage.setItem('spendwise',JSON.stringify(S))}catch(e)
 const f=n=>'₹'+(+n).toLocaleString('en-IN',{maximumFractionDigits:2});
 const cat=n=>S.cats.find(c=>c.n==n)||{n,i:'📦',c:'#78909C'};
 const D=e=>new Date(e.d);
+const pn=id=>{const p=S.people.find(x=>x.id==id);return p?p.n:''};
 const sum=a=>a.reduce((s,e)=>s+e.a,0);
-const inR=(a,b)=>S.ex.filter(e=>{const d=D(e);return d>=a&&d<b});
+const inR=(a,b)=>S.ex.filter(e=>{const d=D(e);return !e.w&&d>=a&&d<b});
 const day0=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate());
 const add=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
 const wk=d=>{d=day0(d);return add(d,-((d.getDay()+6)%7))};
@@ -104,14 +110,14 @@ const byCat=l=>{const m={};l.forEach(e=>m[e.c]=(m[e.c]||0)+e.a);return Object.en
 const sd=d=>d.toLocaleDateString('en-IN',{day:'numeric',month:'short'});
 const curM=()=>{const n=new Date();return inR(new Date(n.getFullYear(),n.getMonth(),1),new Date(n.getFullYear(),n.getMonth()+1,1))};
 function toast(m){const t=$('tt');t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',2600)}
-const item=e=>{const c=cat(e.c);return `<div class="it" onclick="edit('${e.id}')"><span class="ic" style="background:${c.c}2e">${c.i}</span><div><p>${esc(e.t||c.n)}</p><small>${esc(c.n)}, ${sd(D(e))}, ${esc(e.p)}</small></div><b>${f(e.a)}</b></div>`};
+const item=e=>{const c=cat(e.c);return `<div class="it" onclick="edit('${e.id}')"><span class="ic" style="background:${c.c}2e">${c.i}</span><div><p>${esc(e.t||c.n)}</p><small>${esc(c.n)}, ${sd(D(e))}, ${esc(e.p)}${e.w&&pn(e.w)?' · for '+esc(pn(e.w)):''}</small></div><b>${f(e.a)}</b>${e.w?`<button class="btn o" style="padding:6px 9px" aria-label="Share on WhatsApp" onclick="event.stopPropagation();shareE('${e.id}')">↗</button>`:''}</div>`};
 const card=(l,v)=>`<div class="c"><small>${l}</small><strong>${v}</strong></div>`;
 function home(){const n=new Date(),t=day0(n),w=wk(n),y=n.getFullYear(),mo=curM(),M=sum(mo);
 const cnt={};mo.forEach(e=>cnt[e.c]=(cnt[e.c]||0)+1);const mu=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0],top=byCat(mo)[0];
 let h=`<div class="hero"><small style="color:#fffc">Spent this month</small><b>${f(M)}</b><small style="color:#fffc">${mo.length} transactions, ${f(M/n.getDate())} a day on average</small></div>`;
 if(S.bt){const p=M/S.bt;if(p>=.8)h+=`<div class="c ${p>=1?'over':'warn'}">${p>=1?'You’ve gone over your monthly budget by '+f(M-S.bt)+'.':'You’ve used '+Math.round(p*100)+'% of your monthly budget.'}</div>`}
-h+=`<div class="g">${card('Today',f(sum(inR(t,add(t,1)))))}${card('This week',f(sum(inR(w,add(w,7)))))}${card('This year',f(sum(inR(new Date(y,0,1),new Date(y+1,0,1)))))}${card('All transactions',S.ex.length)}${card('Highest category',top?cat(top[0]).i+' '+esc(top[0]):'None yet')}${card('Most used',mu?cat(mu[0]).i+' '+esc(mu[0]):'None yet')}</div>`;
-const r=[...S.ex].sort((a,b)=>b.d.localeCompare(a.d)).slice(0,6);
+h+=`<div class="g">${card('Today',f(sum(inR(t,add(t,1)))))}${card('This week',f(sum(inR(w,add(w,7)))))}${card('This year',f(sum(inR(new Date(y,0,1),new Date(y+1,0,1)))))}${card('All transactions',S.ex.filter(e=>!e.w).length)}${card('Highest category',top?cat(top[0]).i+' '+esc(top[0]):'None yet')}${card('Most used',mu?cat(mu[0]).i+' '+esc(mu[0]):'None yet')}</div>`;
+const r=S.ex.filter(e=>!e.w).sort((a,b)=>b.d.localeCompare(a.d)).slice(0,6);
 h+='<h2>Recent</h2>'+(r.map(item).join('')||'<p class="mut">No expenses yet. Tap + to add your first one.</p>');
 $('home').innerHTML=h}
 let P='w',O=0,C1,C2;
@@ -135,8 +141,8 @@ h+=`<p>Biggest single expense: ${esc(big.t||big.c)}, ${f(big.a)} on ${sd(D(big))
 bc.filter(([n,v])=>pc[n]&&v>pc[n]).slice(0,3).forEach(([n,v])=>h+=`<p>${esc(n)} went up ${((v-pc[n])/pc[n]*100).toFixed(0)}% from the previous ${nm}.</p>`);
 h+='<h2>By category</h2>'+bc.map(([n,v],i)=>`<div><div class="row sb"><span>${i<5?'★ ':''}${cat(n).i} ${esc(n)}</span><b>${f(v)}, ${(v/T*100).toFixed(0)}%</b></div><div class="bar"><i style="width:${v/bc[0][1]*100}%;background:${cat(n).c}"></i></div></div>`).join('')}
 $('ins').innerHTML='<div class="c"><h2 style="margin-top:0">Insights</h2>'+h+'</div>'}
-function hist(){const q=$('q').value.toLowerCase(),c=$('fc').value,m=$('fm').value;
-const l=S.ex.filter(e=>(!q||(e.t||'').toLowerCase().includes(q))&&(!c||e.c==c)&&(!m||e.d.startsWith(m)));
+function hist(){const q=$('q').value.toLowerCase(),c=$('fc').value,m=$('fm').value,o=$('fo').value;
+const l=S.ex.filter(e=>(!q||(e.t||'').toLowerCase().includes(q))&&(!c||e.c==c)&&(!m||e.d.startsWith(m))&&(o=='a'||(o=='m'?!e.w:!!e.w)));
 l.sort({dn:(a,b)=>b.d.localeCompare(a.d),do:(a,b)=>a.d.localeCompare(b.d),ah:(a,b)=>b.a-a.a,al:(a,b)=>a.a-b.a}[$('so').value]);
 $('hl').innerHTML=`<p class="mut">${l.length} expenses, ${f(sum(l))}</p>`+(l.map(item).join('')||'<p class="mut">Nothing matches these filters.</p>')}
 function bud(){const mo=curM(),T=sum(mo),bm=Object.fromEntries(byCat(mo));
@@ -149,26 +155,43 @@ h+=`<h2>Set budgets</h2><div class="c"><label>Monthly budget (₹)<input type="n
 $('bud').innerHTML=h}
 function setB(){S.bt=+$('bt').value||0;if($('bv').value!=='')S.bc[$('bk').value]=+$('bv').value;save();toast('Budgets saved')}
 function addC(){const n=$('nc').value.trim();if(!n)return toast('Enter a category name');if(S.cats.some(c=>c.n.toLowerCase()==n.toLowerCase()))return toast('That category already exists');S.cats.splice(S.cats.length-1,0,{n,i:$('ni').value.trim()||'🏷️',c:'hsl('+Math.floor(Math.random()*360)+' 55% 50%)'});save();toast('Category added')}
-function exp(csv){const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';$('io').value=csv?'Date,Title,Category,Amount,Payment,Notes\n'+S.ex.map(e=>[e.d.replace('T',' '),e.t,e.c,e.a,e.p,e.no].map(q).join(',')).join('\n'):JSON.stringify(S)}
+function exp(csv){const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';$('io').value=csv?'Date,Title,Category,Amount,Payment,Notes,Spent on\n'+S.ex.map(e=>[e.d.replace('T',' '),e.t,e.c,e.a,e.p,e.no,pn(e.w)||'Me'].map(q).join(',')).join('\n'):JSON.stringify(S)}
 let rz=0;function rest(){let d;try{d=JSON.parse($('io').value);if(!Array.isArray(d.ex))throw 0}catch(e){return toast('That isn’t a SpendWise backup')}if(!rz){rz=1;$('rs').textContent='Tap again to replace all data';return}rz=0;S={...S,...d};save();toast('Backup restored')}
 function cp(){const t=$('io');t.select();(navigator.clipboard?navigator.clipboard.writeText(t.value):Promise.reject()).then(()=>toast('Copied'),()=>{try{document.execCommand('copy');toast('Copied')}catch(e){toast('Select the text and copy it')}})}
 let E=null,SC=null,dz=0;
 const nowS=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
-function chips(){$('fcat').innerHTML=S.cats.map(c=>`<button type="button" class="chip ${c.n==SC?'on':''}" data-n="${esc(c.n)}" onclick="SC=this.dataset.n;chips()">${c.i} ${esc(c.n)}</button>`).join('')}
-function open_(e){E=e||null;dz=0;$('dt').textContent=e?'Edit expense':'Add expense';$('fa').value=e?e.a:'';$('ft').value=e?e.t:'';SC=e?e.c:SC||S.cats[0].n;$('fd').value=e?e.d:nowS();$('fp').value=e?e.p:'UPI';$('fn').value=e?e.no:'';$('del').style.display=e?'':'none';$('del').textContent='Delete';$('er').textContent='';chips();$('dl').showModal()}
+function chips(){$('fcat').innerHTML=S.cats.map(c=>`<button type="button" class="chip ${c.n==SC?'on':''}" data-n="${esc(c.n)}" onclick="SC=this.dataset.n;$('fcn').value='';chips()">${c.i} ${esc(c.n)}</button>`).join('')}
+function open_(e){E=e||null;dz=0;$('dt').textContent=e?'Edit expense':'Add expense';$('fa').value=e?e.a:'';$('ft').value=e?e.t:'';SC=e?e.c:SC||S.cats[0].n;$('fd').value=e?e.d:nowS();$('fp').value=e?e.p:'UPI';$('fn').value=e?e.no:'';$('del').style.display=e?'':'none';$('del').textContent='Delete';$('er').textContent='';fillW(e?e.w:'');$('fcn').value='';$('fwn').value='';chips();$('dl').showModal()}
 const edit=id=>open_(S.ex.find(e=>e.id==id));
 $('fab').onclick=()=>open_();$('cx').onclick=()=>$('dl').close();
 $('sv').onclick=()=>{const a=parseFloat($('fa').value);if(!(a>0))return $('er').textContent='Enter an amount greater than ₹0.';if(!$('fd').value)return $('er').textContent='Pick a date and time.';
-const o={id:E?E.id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),a,t:$('ft').value.trim(),c:SC,d:$('fd').value,p:$('fp').value,no:$('fn').value.trim()};
+const cn=$('fcn').value.trim().replace(/\s+/g,' ');if(cn){const x=S.cats.find(c=>c.n.toLowerCase()==cn.toLowerCase());if(x)SC=x.n;else{S.cats.splice(S.cats.length-1,0,{n:cn,i:'🏷️',c:'hsl('+Math.floor(Math.random()*360)+' 60% 50%)'});SC=cn}}
+let w=$('fw').value;const nn=$('fwn').value.trim();if(nn){const x=S.people.find(q=>q.n.toLowerCase()==nn.toLowerCase());if(x)w=x.id;else{w='p'+Date.now().toString(36);S.people.push({id:w,n:nn,ph:''})}}
+const o={id:E?E.id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),a,t:$('ft').value.trim(),c:SC,d:$('fd').value,p:$('fp').value,no:$('fn').value.trim(),w};
 if(E)S.ex[S.ex.findIndex(x=>x.id==E.id)]=o;else S.ex.push(o);$('dl').close();save();
 const M=sum(curM()),L=S.bc[o.c],cs=sum(curM().filter(e=>e.c==o.c));
-toast(S.bt&&M>S.bt?'Saved. Monthly budget exceeded':L&&cs>L?'Saved. '+o.c+' budget exceeded':S.bt&&M>=.8*S.bt?'Saved. 80% of monthly budget used':E?'Expense updated':'Expense saved')};
+toast(o.w?'Saved for '+pn(o.w):S.bt&&M>S.bt?'Saved. Monthly budget exceeded':L&&cs>L?'Saved. '+o.c+' budget exceeded':S.bt&&M>=.8*S.bt?'Saved. 80% of monthly budget used':E?'Expense updated':'Expense saved')};
 $('del').onclick=()=>{if(!dz){dz=1;$('del').textContent='Tap to confirm';return}S.ex=S.ex.filter(x=>x.id!=E.id);$('dl').close();save();toast('Expense deleted')};
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,.v').forEach(x=>x.classList.remove('on'));b.classList.add('on');$(b.dataset.v).classList.add('on');scrollTo(0,0);render()});
 $('per').onclick=e=>{const p=e.target.dataset.p;if(!p)return;P=p;O=0;document.querySelectorAll('#per button').forEach(x=>x.classList.toggle('on',x==e.target));stats()};
 $('pv').onclick=()=>{O--;stats()};$('nx').onclick=()=>{if(O<0){O++;stats()}};
-['q','fc','fm','so'].forEach(i=>$(i).oninput=hist);
+['q','fc','fm','so','fo'].forEach(i=>$(i).oninput=hist);
 $('th').onclick=()=>{const r=document.documentElement,d=r.dataset.theme=='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme: dark)').matches);r.dataset.theme=d?'light':'dark';try{localStorage.setItem('sw-theme',r.dataset.theme)}catch(e){}render()};
-function render(){const v=$('fc').value;$('fc').innerHTML='<option value="">All categories</option>'+S.cats.map(c=>`<option value="${esc(c.n)}">${c.i} ${esc(c.n)}</option>`).join('');$('fc').value=v;home();hist();bud();if($('stats').classList.contains('on'))stats()}
+function render(){const v=$('fc').value;$('fc').innerHTML='<option value="">All categories</option>'+S.cats.map(c=>`<option value="${esc(c.n)}">${c.i} ${esc(c.n)}</option>`).join('');$('fc').value=v;home();hist();bud();ppl();if($('stats').classList.contains('on'))stats()}
+let PV=null;
+function fillW(v){$('fw').innerHTML='<option value="">Me</option>'+S.people.map(p=>`<option value="${esc(p.id)}">${esc(p.n)}</option>`).join('');$('fw').value=v||''}
+function fmtE(e,n){const d=D(e).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});return (n?n+'. ':'')+d+'\n'+(n?'   ':'')+f(e.a)+' for '+(e.t||e.c)+' ('+e.c+')\n'+(n?'   ':'')+'Paid via '+e.p+(e.no?'\n'+(n?'   ':'')+'Note: '+e.no:'')}
+function wa(msg,ph){let p=(ph||'').replace(/\D/g,'');if(p.length==10)p='91'+p;const a=document.createElement('a');a.href='https://wa.me/'+p+'?text='+encodeURIComponent(msg);a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
+function shareE(id){const e=S.ex.find(x=>x.id==id),p=S.people.find(x=>x.id==e.w);wa('*Expense paid for '+(p?p.n:'you')+'*\n\n'+fmtE(e,0)+'\n\n_Shared from SpendWise_',p&&p.ph)}
+function shareP(){const p=S.people.find(x=>x.id==PV),l=S.ex.filter(e=>e.w==PV).sort((a,b)=>a.d.localeCompare(b.d));if(!l.length)return toast('No expenses to share yet');
+wa('*Expenses paid for '+p.n+'*\n\n'+l.map((e,i)=>fmtE(e,i+1)).join('\n\n')+'\n\n*Total: '+f(sum(l))+'*\n_Shared from SpendWise_',p.ph)}
+function setPh(v){const p=S.people.find(x=>x.id==PV);p.ph=v.trim();save();toast('Number saved')}
+function addP(){const n=$('np').value.trim();if(!n)return toast('Enter a name');if(S.people.some(p=>p.n.toLowerCase()==n.toLowerCase()))return toast('That person already exists');S.people.push({id:'p'+Date.now().toString(36),n,ph:''});save();toast('Person added')}
+function delP(){if(S.ex.some(e=>e.w==PV))return toast('Edit or delete their expenses first');S.people=S.people.filter(p=>p.id!=PV);PV=null;save();toast('Person removed')}
+function ppl(){let h='';const p=S.people.find(x=>x.id==PV);
+if(p){const l=S.ex.filter(e=>e.w==PV).sort((a,b)=>b.d.localeCompare(a.d));
+h=`<div class="row sb" style="margin:12px 0"><button class="btn o" onclick="PV=null;ppl()">‹ People</button><b>${esc(p.n)}</b><button class="btn o" onclick="delP()">Remove</button></div><div class="hero"><small style="color:#fffc">Paid for ${esc(p.n)}</small><b>${f(sum(l))}</b><small style="color:#fffc">${l.length} expenses</small></div><div class="c"><label>WhatsApp number (optional, opens their chat directly)<input id="pph" type="tel" inputmode="tel" value="${esc(p.ph||'')}" placeholder="e.g. 9876543210" onchange="setPh(this.value)"></label><button class="btn" style="width:100%" onclick="shareP()">Share all on WhatsApp</button></div><h2>Expenses</h2>`+(l.map(item).join('')||'<p class="mut">Nothing yet. Tap + and choose this person under Spent on.</p>')}
+else h=`<h2>People I paid for</h2><p class="mut" style="margin:0 4px 8px">Kept out of your own spending, charts and budgets.</p><div class="c"><div class="row"><input id="np" placeholder="Add a person's name"><button class="btn" onclick="addP()">Add</button></div></div>`+(S.people.map(q=>{const l=S.ex.filter(e=>e.w==q.id);return `<div class="it" onclick="PV='${q.id}';ppl()"><span class="ic" style="background:var(--ln)">👤</span><div><p>${esc(q.n)}</p><small>${l.length} expenses</small></div><b>${f(sum(l))}</b></div>`}).join('')||'<p class="mut">No one yet. Add a person here, or while adding an expense.</p>');
+$('ppl').innerHTML=h}
 render();
 </script></body></html>
