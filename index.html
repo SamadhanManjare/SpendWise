@@ -141,12 +141,12 @@ nav{padding:8px 4px calc(6px + env(safe-area-inset-bottom,0px))}nav span{width:a
 <h2 id="dt" style="margin-top:0">Add expense</h2>
 <label>Amount (₹)<input id="fa" type="number" inputmode="decimal" min="0" step="0.01"></label>
 <label>Title<input id="ft" placeholder="e.g. Lunch at office"></label>
-<label>Spent on<select id="fw"></select></label>
-<label>Or add a new person<input id="fwn" placeholder="Name, e.g. Rahul"></label>
+<label>Spent on (select one or more)</label><div id="spl"></div>
+<label>Add a new person<input id="fwn" placeholder="Name, e.g. Rahul"></label>
+<div id="sopt" hidden><div class="chips" id="smt"></div><label>Paid by<select id="spb"></select></label></div><p class="mut" id="sinf"></p>
 <label>Category</label><div class="chips" id="fcat"></div>
 <label>Or type your own category<input id="fcn" placeholder="e.g. Gym, Pet food, Gifts"></label>
-<label class="row" style="gap:10px;margin-top:8px"><input type="checkbox" id="sx" style="width:auto;flex:none"><b>Split this expense</b></label>
-<div id="sb" hidden><label>Paid by<select id="spb"></select></label><div class="chips" id="smt"></div><div id="spl"></div><p class="mut" id="sinf"></p></div>
+<div id="spl"></div><p class="mut" id="sinf"></p></div>
 <div class="row"><label style="flex:1">Date and time<input id="fd" type="datetime-local"></label><label style="flex:1">Paid with<select id="fp"><option>UPI</option><option>Cash</option><option>Debit card</option><option>Credit card</option><option>Net banking</option></select></label></div>
 <label>Notes (optional)<textarea id="fn" rows="2"></textarea></label>
 <p class="mut" id="er"></p>
@@ -260,8 +260,10 @@ const edit=id=>open_(S.ex.find(e=>e.id==id));
 $('fab').onclick=()=>open_();$('cx').onclick=()=>$('dl').close();
 $('sv').onclick=()=>{const a=parseFloat($('fa').value);if(!(a>0))return $('er').textContent='Enter an amount greater than ₹0.';if(!$('fd').value)return $('er').textContent='Pick a date and time.';
 const cn=$('fcn').value.trim().replace(/\s+/g,' ');if(cn){const x=S.cats.find(c=>c.n.toLowerCase()==cn.toLowerCase());if(x)SC=x.n;else{S.cats.splice(S.cats.length-1,0,{n:cn,i:'🏷️',c:'hsl('+Math.floor(Math.random()*360)+' 60% 50%)'});SC=cn}}
-let w=$('fw').value;const nn=$('fwn').value.trim();if(nn){const x=S.people.find(q=>q.n.toLowerCase()==nn.toLowerCase());if(x)w=x.id;else{w='p'+Date.now().toString(36);S.people.push({id:w,n:nn,ph:''})}}
-let sp=null;if($('sx').checked){const ids=splitIds().filter(i=>(SPT[i]||{}).on),vals={};ids.forEach(i=>vals[i]=SPT[i].v);if(!ids.length)return $('er').textContent='Pick at least one person to split with.';const r=calcSplit(a,SM,ids,vals);if(typeof r=='string')return $('er').textContent=r;const pb=$('spb').value,old=E&&E.sp?Object.fromEntries(E.sp.parts.map(x=>[x.id,x.s])):{};sp={m:SM,pb,parts:ids.map(i=>({id:i,v:vals[i]==null?null:vals[i],a:r[i],s:i==pb?1:(old[i]||0)}))}}
+const nn=$('fwn').value.trim();if(nn){let x=S.people.find(q=>q.n.toLowerCase()==nn.toLowerCase());if(!x){x={id:'p'+Date.now().toString(36),n:nn,ph:''};S.people.push(x)}(SPT[x.id]=SPT[x.id]||{}).on=true}
+let ids=splitIds().filter(i=>(SPT[i]||{}).on);if(!ids.length)ids=['me'];let w='',sp=null;
+if(ids.length==1){if(ids[0]!='me')w=ids[0]}
+else{const vals={};ids.forEach(i=>vals[i]=SPT[i].v);const r=calcSplit(a,SM,ids,vals);if(typeof r=='string')return $('er').textContent=r;const pb=$('spb').value,old=E&&E.sp?Object.fromEntries(E.sp.parts.map(x=>[x.id,x.s])):{};sp={m:SM,pb,parts:ids.map(i=>({id:i,v:vals[i]==null?null:vals[i],a:r[i],s:i==pb?1:(old[i]||0)}))}}
 const o={id:E?E.id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),a,t:$('ft').value.trim(),c:SC,d:$('fd').value,p:$('fp').value,no:$('fn').value.trim(),w:sp?'':w,sp};
 if(E)S.ex[S.ex.findIndex(x=>x.id==E.id)]=o;else S.ex.push(o);$('dl').close();save();
 const M=sum(curM()),L=S.bc[o.c],cs=sum(curM().filter(e=>e.c==o.c));
@@ -280,19 +282,20 @@ $('pv').onclick=()=>{O--;stats()};$('nx').onclick=()=>{if(O<0){O++;stats()}};
 $('th').onclick=()=>{const r=document.documentElement,d=r.dataset.theme=='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme: dark)').matches);r.dataset.theme=d?'light':'dark';try{localStorage.setItem('sw-theme',r.dataset.theme)}catch(e){}render()};
 function render(){const v=$('fc').value;$('fc').innerHTML='<option value="">All categories</option>'+S.cats.map(c=>`<option value="${esc(c.n)}">${c.i} ${esc(c.n)}</option>`).join('');$('fc').value=v;home();hist();bud();ppl();cats();setp();$('avb').textContent=(S.name||'M').trim().slice(0,1).toUpperCase();if($('stats').classList.contains('on'))stats()}
 let PV=null;
-function fillW(v){$('fw').innerHTML='<option value="">Me</option>'+S.people.map(p=>`<option value="${esc(p.id)}">${esc(p.n)}</option>`).join('');$('fw').value=v||''}
+function fillW(){}
 function fmtE(e,n){const d=D(e).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'});return (n?n+'. ':'')+d+'\n'+(n?'   ':'')+f(e.a)+' for '+(e.t||e.c)+' ('+e.c+')\n'+(n?'   ':'')+'Paid via '+e.p+(e.no?'\n'+(n?'   ':'')+'Note: '+e.no:'')}
 function wa(msg,ph){let p=(ph||'').replace(/\D/g,'');if(p.length==10)p='91'+p;const a=document.createElement('a');a.href='https://wa.me/'+p+'?text='+encodeURIComponent(msg);a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
 function shareE(id){const e=S.ex.find(x=>x.id==id),p=S.people.find(x=>x.id==e.w);wa('*Expense paid for '+(p?p.n:'you')+'*\n\n'+fmtE(e,0)+'\n\n_Shared from SpendWise_',p&&p.ph)}
-function shareP(){const p=S.people.find(x=>x.id==PV),l=S.ex.filter(e=>e.w==PV).sort((a,b)=>a.d.localeCompare(b.d));if(!l.length)return toast('No expenses to share yet');
+function shareP(){const p=S.people.find(x=>x.id==PV),l=acct(PV).map(x=>({...x.e,a:x.a})).reverse();if(!l.length)return toast('No expenses to share yet');
 wa('*Expenses paid for '+p.n+'*\n\n'+l.map((e,i)=>fmtE(e,i+1)).join('\n\n')+'\n\n*Total: '+f(sum(l))+'*\n_Shared from SpendWise_',p.ph)}
 function setPh(v){const p=S.people.find(x=>x.id==PV);p.ph=v.trim();save();toast('Number saved')}
 function addP(){const n=$('np').value.trim();if(!n)return toast('Enter a name');if(S.people.some(p=>p.n.toLowerCase()==n.toLowerCase()))return toast('That person already exists');S.people.push({id:'p'+Date.now().toString(36),n,ph:''});save();toast('Person added')}
-function delP(){if(S.ex.some(e=>e.w==PV))return toast('Edit or delete their expenses first');S.people=S.people.filter(p=>p.id!=PV);PV=null;save();toast('Person removed')}
+function delP(){if(S.ex.some(e=>e.w==PV||(e.sp&&e.sp.parts.some(t=>t.id==PV))))return toast('Edit or delete their expenses first');S.people=S.people.filter(p=>p.id!=PV);PV=null;save();toast('Person removed')}
+function acct(id){const l=[];S.ex.forEach(e=>{if(e.w==id)l.push({e,a:e.a});else if(e.sp){const t=e.sp.parts.find(x=>x.id==id);if(t)l.push({e,a:t.a})}});return l.sort((a,b)=>b.e.d.localeCompare(a.e.d))}
 function ppl(){let h='';const p=S.people.find(x=>x.id==PV);
-if(p){const l=S.ex.filter(e=>e.w==PV).sort((a,b)=>b.d.localeCompare(a.d));
+if(p){const l=acct(PV).map(x=>({...x.e,a:x.a}));
 h=`<div class="row sb" style="margin:12px 0"><button class="btn o" onclick="history.back()">‹ People</button><b>${esc(p.n)}</b><button class="btn o" onclick="delP()">Remove</button></div><div class="hero"><small style="color:#fffc">Paid for ${esc(p.n)}</small><b>${f(sum(l))}</b><small style="color:#fffc">${l.length} expenses</small></div><div class="c"><label>WhatsApp number (optional, opens their chat directly)<input id="pph" type="tel" inputmode="tel" value="${esc(p.ph||'')}" placeholder="e.g. 9876543210" onchange="setPh(this.value)"></label><button class="btn" style="width:100%" onclick="shareP()">Share all on WhatsApp</button></div>${splitSec(PV)}<h2>Paid for ${esc(p.n)}</h2>`+(l.map(item).join('')||'<p class="mut">Nothing yet. Tap + and choose this person under Spent on.</p>')}
-else h=`<h2>People I paid for</h2><p class="mut" style="margin:0 4px 8px">Kept out of your own spending, charts and budgets.</p><div class="c"><div class="row"><input id="np" placeholder="Add a person's name"><button class="btn" onclick="addP()">Add</button></div></div>`+(S.people.map(q=>{const l=S.ex.filter(e=>e.w==q.id);return `<div class="it" onclick="openP('${q.id}')"><span class="ic av">${esc(q.n.trim().slice(0,1).toUpperCase())}</span><div><p>${esc(q.n)}</p><small>${l.length} expenses</small></div><b>${f(sum(l))}</b></div>`}).join('')||'<p class="mut">No one yet. Add a person here, or while adding an expense.</p>');
+else h=`<h2>People I paid for</h2><p class="mut" style="margin:0 4px 8px">Kept out of your own spending, charts and budgets.</p><div class="c"><div class="row"><input id="np" placeholder="Add a person's name"><button class="btn" onclick="addP()">Add</button></div></div>`+(S.people.map(q=>{const l=acct(q.id),ow=S.ex.reduce((x,e)=>x+(e.sp&&e.sp.pb=='me'?(e.sp.parts.find(t=>t.id==q.id&&!t.s)||{a:0}).a:0),0);return `<div class="it" onclick="openP('${q.id}')"><span class="ic av">${esc(q.n.trim().slice(0,1).toUpperCase())}</span><div><p>${esc(q.n)}</p><small>${l.length} expenses${ow?' · owes you '+f(ow):''}</small></div><b>${f(l.reduce((x,y)=>x+y.a,0))}</b></div>`}).join('')||'<p class="mut">No one yet. Add a person here, or while adding an expense.</p>');
 $('ppl').innerHTML=h}
 const mineE=e=>{if(!e.sp)return e;const m=e.sp.parts.find(x=>x.id=='me');return{...e,a:m?m.a:0}};
 let SM='eq',SPT={};
@@ -305,17 +308,19 @@ function calcSplit(T,m,ids,vals){const P=Math.round(T*100);let w;
  const tw=w.reduce((x,y)=>x+y,0),raw=w.map(x=>P*x/tw),fl=raw.map(x=>Math.floor(x+1e-9));let r=P-fl.reduce((x,y)=>x+y,0);
  raw.map((x,k)=>[x-fl[k],k]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).forEach(([,k])=>{if(r>0){fl[k]++;r--}});
  return Object.fromEntries(ids.map((i,k)=>[i,fl[k]/100]))}
-function sRows(){$('smt').innerHTML=[['eq','Equally'],['cu','Amount'],['pc','Percent'],['sh','Shares']].map(([k,l])=>`<button type="button" class="chip${SM==k?' on':''}" onclick="SM='${k}';sRows()">${l}</button>`).join('');
- $('spl').innerHTML=splitIds().map(i=>{const t=SPT[i]||{};return `<div class="row" style="margin:6px 0"><label style="display:flex;gap:8px;align-items:center;flex:2"><input type="checkbox" style="width:auto" ${t.on?'checked':''} onchange="sT('${i}','on',this.checked)">${i=='me'?'Me':esc(pn(i))}</label>${SM!='eq'&&t.on?`<input type="number" inputmode="decimal" style="width:90px;margin:0" value="${t.v==null?'':t.v}" placeholder="${SM=='pc'?'%':SM=='sh'?'shares':'₹'}" oninput="sT('${i}','v',this.value)">`:''}<b id="ss_${i}" style="min-width:76px;text-align:right"></b></div>`}).join('');sUpd()}
+function sRows(){const k=splitIds().filter(i=>(SPT[i]||{}).on).length;$('smt').innerHTML=[['eq','Equally'],['cu','Amount'],['pc','Percent'],['sh','Shares']].map(([k,l])=>`<button type="button" class="chip${SM==k?' on':''}" onclick="SM='${k}';sRows()">${l}</button>`).join('');
+ $('spl').innerHTML=splitIds().map(i=>{const t=SPT[i]||{};return `<div class="row" style="margin:6px 0"><label style="display:flex;gap:8px;align-items:center;flex:2"><input type="checkbox" style="width:auto" ${t.on?'checked':''} onchange="sT('${i}','on',this.checked)">${i=='me'?'Me':esc(pn(i))}</label>${SM!='eq'&&t.on&&k>1?`<input type="number" inputmode="decimal" style="width:90px;margin:0" value="${t.v==null?'':t.v}" placeholder="${SM=='pc'?'%':SM=='sh'?'shares':'₹'}" oninput="sT('${i}','v',this.value)">`:''}<b id="ss_${i}" style="min-width:76px;text-align:right"></b></div>`}).join('');sUpd()}
 function sT(i,k,v){(SPT[i]=SPT[i]||{})[k]=v;if(k=='on')sRows();else sUpd()}
 function sUpd(){const ids=splitIds().filter(i=>(SPT[i]||{}).on),T=parseFloat($('fa').value)||0,vals={};ids.forEach(i=>vals[i]=SPT[i].v);
- splitIds().forEach(i=>{const x=$('ss_'+i);if(x)x.textContent=''});const n=$('sinf');if(!n)return;
- if(!ids.length){n.textContent='Select who shares this expense';return}if(!T){n.textContent='';return}
+ splitIds().forEach(i=>{const x=$('ss_'+i);if(x)x.textContent=''});$('sopt').hidden=ids.length<2;const n=$('sinf');
+ if(!ids.length||(ids.length==1&&ids[0]=='me')){n.textContent=ids.length?'':'Nothing selected means just you.';return}
+ if(ids.length==1){n.textContent='The full amount goes to '+pn(ids[0])+'’s account and stays out of your own spending.';return}
+ if(!T){n.textContent='Enter the amount to see each share.';return}
  const r=calcSplit(T,SM,ids,vals);if(typeof r=='string'){n.textContent=r;return}
- ids.forEach(i=>$('ss_'+i).textContent=f(r[i]));n.textContent=f(T)+' split between '+ids.length+(r.me!=null?'. Your share: '+f(r.me):'')}
-function sLoad(e){const sp=e&&e.sp;$('sx').checked=!!sp;$('sb').hidden=!sp;SM=sp?sp.m:'eq';SPT={};if(sp)sp.parts.forEach(x=>SPT[x.id]={on:true,v:x.v});
- $('spb').innerHTML='<option value="me">Me</option>'+S.people.map(x=>`<option value="${esc(x.id)}">${esc(x.n)}</option>`).join('');$('spb').value=sp?sp.pb:'me';if(sp)sRows()}
-$('sx').onchange=()=>{$('sb').hidden=!$('sx').checked;if($('sx').checked)sRows()};$('fa').addEventListener('input',sUpd);
+ ids.forEach(i=>$('ss_'+i).textContent=f(r[i]));n.textContent=f(T)+' split between '+ids.length+'. Each share is added to that person’s account'+(r.me!=null?'. Your share: '+f(r.me):'')+'.'}
+function sLoad(e){SM=e&&e.sp?e.sp.m:'eq';SPT={};if(e&&e.sp)e.sp.parts.forEach(x=>SPT[x.id]={on:true,v:x.v});else if(e&&e.w)SPT[e.w]={on:true};else SPT.me={on:true};
+ $('spb').innerHTML='<option value="me">Me</option>'+S.people.map(x=>`<option value="${esc(x.id)}">${esc(x.n)}</option>`).join('');$('spb').value=e&&e.sp?e.sp.pb:'me';sRows()}
+$('fa').addEventListener('input',sUpd);
 function splitSec(pid){let owe=0,ow=0,n=0;const pend=[],done=[];
  S.ex.forEach(e=>{if(!e.sp)return;const t=e.sp.parts.find(x=>x.id==pid),me=e.sp.parts.find(x=>x.id=='me');
   if(e.sp.pb=='me'&&t){n++;(t.s?done:pend).push([e,t,pid,1]);if(!t.s)owe+=t.a}else if(e.sp.pb==pid&&me){n++;(me.s?done:pend).push([e,me,'me',0]);if(!me.s)ow+=me.a}});
